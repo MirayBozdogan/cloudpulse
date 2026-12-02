@@ -38,6 +38,6 @@ node --test app.test.cjs lambda/index.test.mjs
 ## Known limitations
 
 - Checks run only when you click Refresh; there is no scheduled monitoring.
-- Saved checks are never deleted automatically (no retention period yet).
+- New checks carry a 30-day expiry (`expiresAt`), but automatic deletion works only once DynamoDB TTL is enabled on the table. Older records have no expiry.
 - The Function URL is public and has no user isolation: anyone who knows a monitored URL can request its check history.
 - Pushing to Git does not deploy anything. The Lambda code and the static files are updated in AWS separately.

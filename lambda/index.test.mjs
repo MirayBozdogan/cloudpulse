@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { validateUrl, checkWebsite, publicLookup, handler, createHandler } from './index.mjs';
+import { validateUrl, checkWebsite, publicLookup, handler, createHandler, buildCheckItem } from './index.mjs';
 
 test('rejects private literals, alternate IP spelling, credentials and custom ports', () => {
   for (const value of ['http://127.1', 'http://2130706433', 'http://0x7f000001', 'http://[::1]', 'http://169.254.169.254/', 'http://localhost', 'http://host.internal', 'https://user:pass@example.com', 'https://example.com:444', 'file:///etc/passwd']) {
@@ -100,4 +100,13 @@ test('history failure returns a retryable error, not an empty history', async ()
 test('unknown actions are rejected without writes', async () => {
   const run=createHandler({save:async()=>{throw new Error('must not write');}});
   assert.equal((await run({queryStringParameters:{action:'delete'}})).statusCode,400);
+});
+
+test('check items expire 30 days after the check', () => {
+  const item = buildCheckItem(
+    { url: 'https://example.com/', status: 'Operational', statusCode: 200,
+      responseTimeMs: 90, checkedAt: '2026-12-01T00:00:00.000Z' },
+    'id',
+  );
+  assert.equal(item.expiresAt.N, String(Date.parse('2026-12-31T00:00:00.000Z') / 1000));
 });

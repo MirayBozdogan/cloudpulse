@@ -67,12 +67,10 @@ const jsonResponse = (statusCode, result) => ({
   body: JSON.stringify(result),
 });
 
-// The SDK is supplied by the Lambda Node.js runtime. Load it only when saving.
-let database;
-export async function saveCheck(result) {
-  const { DynamoDBClient, PutItemCommand } = await import('@aws-sdk/client-dynamodb');
-  database ??= new DynamoDBClient({ maxAttempts: 1 });
-  const checkId = `${result.checkedAt}#${randomUUID()}`;
+const RETENTION_SECONDS = 30 * 24 * 60 * 60;
+
+// Build the DynamoDB item for one check; expiresAt is the TTL attribute (epoch seconds).
+export function buildCheckItem(result, checkId) {
   const Item = {
     url: { S: result.url },
     checkId: { S: checkId },
@@ -80,11 +78,21 @@ export async function saveCheck(result) {
     status: { S: result.status },
     responseTimeMs: { N: String(result.responseTimeMs) },
     statusCode: result.statusCode === null ? { NULL: true } : { N: String(result.statusCode) },
+    expiresAt: { N: String(Math.floor(Date.parse(result.checkedAt) / 1000) + RETENTION_SECONDS) },
   };
   if (result.error) Item.error = { S: result.error };
+  return Item;
+}
+
+// The SDK is supplied by the Lambda Node.js runtime. Load it only when saving.
+let database;
+export async function saveCheck(result) {
+  const { DynamoDBClient, PutItemCommand } = await import('@aws-sdk/client-dynamodb');
+  database ??= new DynamoDBClient({ maxAttempts: 1 });
+  const checkId = `${result.checkedAt}#${randomUUID()}`;
   await database.send(new PutItemCommand({
     TableName: process.env.CHECKS_TABLE || 'cloudpulse-checks',
-    Item,
+    Item: buildCheckItem(result, checkId),
     ConditionExpression: 'attribute_not_exists(checkId)',
   }), { abortSignal: AbortSignal.timeout(1500) });
   return checkId;
